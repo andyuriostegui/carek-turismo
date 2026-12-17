@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, Compass, MessageCircle } from "lucide-react";
 import CategoryCard from "@/components/tours/CategoryCard";
+import SearchBanner from "@/components/SearchBanner";
 import ToursDestinosNav from "@/components/tours/ToursDestinosNav";
 import { tourCategories } from "@/data/tours";
-import { getActiveDestinos } from "@/lib/tours-server";
-import { getDestinoImage, type Destino } from "@/lib/tours";
+import { getActiveDestinos, getSearchableTours } from "@/lib/tours-server";
+import {
+  formatPriceFrom,
+  getDestinoImage,
+  getTourImage,
+  whatsappTourUrl,
+  type Destino,
+  type Tour,
+} from "@/lib/tours";
 import type { TourCategory } from "@/data/tours";
-import { whatsappTourUrl } from "@/lib/tours";
+import { bestScore, mentionScore } from "@/lib/search";
 
 export const metadata: Metadata = {
   title: "Nuestros Tours | CAREK Turismo",
@@ -31,7 +40,13 @@ function destinoToCategory(destino: Destino): TourCategory {
   };
 }
 
-export default async function ToursPage() {
+export default async function ToursPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
+  const query = q?.trim() || "";
   const { destinos, fetchError } = await getActiveDestinos();
 
   const categories: TourCategory[] =
@@ -39,10 +54,78 @@ export default async function ToursPage() {
       ? destinos.map(destinoToCategory)
       : tourCategories;
 
+  let visibleCategories = categories;
+  let matchingTours: Tour[] = [];
+
+  if (query) {
+    const destinoHits = categories.map((category) => {
+      const nameScore = bestScore(
+        [category.shortName, category.name, category.slug],
+        query,
+      );
+      return {
+        category,
+        nameScore,
+        score: Math.max(nameScore, mentionScore(category.description, query)),
+      };
+    });
+
+    let tourHits: { tour: Tour; titleScore: number; score: number }[] = [];
+    if (destinos.length > 0) {
+      const searched = await getSearchableTours();
+      tourHits = searched.tours
+        .map((tour) => {
+          const titleScore = bestScore([tour.titulo, tour.slug], query);
+          return {
+            tour,
+            titleScore,
+            score: Math.max(
+              titleScore,
+              mentionScore(tour.descripcion_corta, query),
+            ),
+          };
+        })
+        .filter((hit) => hit.score >= 45)
+        .sort((a, b) => b.titleScore - a.titleScore || b.score - a.score);
+    }
+
+    const bestTourTitle = tourHits.reduce(
+      (max, hit) => Math.max(max, hit.titleScore),
+      0,
+    );
+    const strongDestinos = destinoHits.filter((hit) => hit.nameScore >= 80);
+    const namedDestinos = destinoHits.filter((hit) => hit.nameScore >= 60);
+    const titledTours = tourHits.filter((hit) => hit.titleScore >= 60);
+
+    if (
+      strongDestinos.length === 1 &&
+      strongDestinos[0].nameScore >= bestTourTitle
+    ) {
+      redirect(`/tours/${strongDestinos[0].category.slug}`);
+    }
+
+    if (titledTours.length === 1 && namedDestinos.length === 0) {
+      const destinoSlug = titledTours[0].tour.destinos?.slug;
+      if (destinoSlug) {
+        redirect(`/tours/${destinoSlug}/${titledTours[0].tour.slug}`);
+      }
+    }
+
+    if (namedDestinos.length === 1 && titledTours.length === 0) {
+      redirect(`/tours/${namedDestinos[0].category.slug}`);
+    }
+
+    visibleCategories = destinoHits
+      .filter((hit) => hit.score >= 45)
+      .map((hit) => hit.category);
+    matchingTours = tourHits.map((hit) => hit.tour);
+  }
+
   const destinoTabs = categories.map((c) => ({
     slug: c.slug,
     label: c.shortName,
   }));
+  const resultCount = visibleCategories.length + matchingTours.length;
 
   const wa = whatsappTourUrl();
 
@@ -90,17 +173,28 @@ export default async function ToursPage() {
             <div className="max-w-xl">
               <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-primary-900">
                 <Compass size={14} className="text-primary-700" />
-                {categories.length} destinos · Experiencias únicas
+                {query
+                  ? `${resultCount} ${resultCount === 1 ? "resultado" : "resultados"}`
+                  : `${categories.length} destinos · Experiencias únicas`}
               </span>
               <h2 className="text-2xl font-bold tracking-tight text-[#0f172a] sm:text-3xl">
-                Explora por destino
+                {query ? `Resultados para “${query}”` : "Explora por destino"}
               </h2>
               <p className="mt-2 text-base leading-relaxed text-slate-600">
-                Desde playas vírgenes hasta maravillas arqueológicas. Selecciona
-                una categoría para ver los tours disponibles.
+                {query
+                  ? "Elige un destino o abre el tour que coincide con tu búsqueda."
+                  : "Desde playas vírgenes hasta maravillas arqueológicas. Selecciona una categoría para ver los tours disponibles."}
               </p>
             </div>
           </div>
+
+          {query ? (
+            <SearchBanner
+              query={query}
+              count={resultCount}
+              clearHref="/tours#destinos"
+            />
+          ) : null}
 
           {fetchError && destinos.length === 0 ? (
             <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-6 text-center text-sm text-amber-900">
@@ -109,16 +203,76 @@ export default async function ToursPage() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
-            {categories.map((category) => (
-              <div
-                key={category.slug}
-                className="group transition-all duration-200 active:scale-[0.985]"
-              >
-                <CategoryCard category={category} />
+          {query && resultCount === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-14 text-center">
+              <p className="font-medium text-slate-700">
+                No hay tours ni destinos para “{query}”.
+              </p>
+              <p className="mt-2 text-sm text-slate-500">
+                Prueba con Cancún, Holbox, Bacalar o Chichén Itzá.
+              </p>
+            </div>
+          ) : null}
+
+          {visibleCategories.length > 0 ? (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+              {visibleCategories.map((category) => (
+                <div
+                  key={category.slug}
+                  className="group transition-all duration-200 active:scale-[0.985]"
+                >
+                  <CategoryCard category={category} />
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {matchingTours.length > 0 ? (
+            <div className={visibleCategories.length > 0 ? "mt-12" : ""}>
+              <h3 className="mb-6 text-xl font-bold tracking-tight text-slate-900">
+                Tours
+              </h3>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+                {matchingTours.map((tour) => {
+                  const destinoSlug = tour.destinos?.slug;
+                  const href = destinoSlug
+                    ? `/tours/${destinoSlug}/${tour.slug}`
+                    : "/tours";
+                  const price = formatPriceFrom(tour);
+                  return (
+                    <Link
+                      key={tour.id}
+                      href={href}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-md shadow-slate-100/80 transition hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-xl"
+                    >
+                      <div className="relative h-48 overflow-hidden bg-slate-100">
+                        {/* Las fotos pueden venir de Supabase Storage. */}
+                        <img
+                          src={getTourImage(tour, destinoSlug)}
+                          alt={tour.titulo}
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col p-5">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-primary-700">
+                          {tour.destinos?.nombre || "Tour"}
+                          {tour.duracion ? ` · ${tour.duracion}` : ""}
+                        </p>
+                        <h4 className="mt-1 text-lg font-bold text-slate-900 group-hover:text-primary-800">
+                          {tour.titulo}
+                        </h4>
+                        {price ? (
+                          <p className="mt-3 text-sm font-semibold text-slate-600">
+                            {price}
+                          </p>
+                        ) : null}
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </div>
+          ) : null}
         </div>
       </section>
 

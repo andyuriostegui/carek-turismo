@@ -23,12 +23,23 @@ export default function Hero() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("tours");
 
+  function searchHref(term: string) {
+    const params = new URLSearchParams();
+    const value = term.trim();
+    if (value) params.set("q", value);
+    const qs = params.toString();
+    const hash =
+      category === "traslados"
+        ? "#rutas"
+        : category === "circuitos"
+          ? "#resultados"
+          : "#destinos";
+    return `/${category}${qs ? `?${qs}` : ""}${hash}`;
+  }
+
   function handleSearch(e: FormEvent) {
     e.preventDefault();
-    const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
-    const qs = params.toString();
-    router.push(`/${category}${qs ? `?${qs}` : ""}`);
+    router.push(searchHref(query));
   }
 
   return (
@@ -150,7 +161,7 @@ export default function Hero() {
               type="button"
               onClick={() => {
                 setQuery(place);
-                router.push(`/tours?q=${encodeURIComponent(place)}`);
+                router.push(searchHref(place));
               }}
               className="hover:text-primary-300 underline-offset-4 hover:underline transition-colors"
             >

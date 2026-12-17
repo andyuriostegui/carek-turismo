@@ -110,3 +110,52 @@ export async function getActiveDestinos(): Promise<{
     };
   }
 }
+
+/** Tours activos, livianos, para el buscador del inicio. */
+export async function getSearchableTours(): Promise<{
+  tours: Tour[];
+  fetchError: string | null;
+}> {
+  try {
+    const supabase = await createClient();
+    if (!supabase) {
+      return {
+        tours: [],
+        fetchError: "No se pudo conectar con la base de datos.",
+      };
+    }
+
+    const { data, error } = await supabase
+      .from("tours")
+      .select(
+        `
+        id,
+        slug,
+        titulo,
+        descripcion_corta,
+        imagen_url,
+        imagenes,
+        duracion,
+        precio_adulto_usd,
+        precio_adulto_mxn,
+        destinos (
+          nombre,
+          slug
+        )
+      `,
+      )
+      .eq("activo", true)
+      .order("orden", { ascending: true });
+
+    if (error) {
+      return { tours: [], fetchError: error.message };
+    }
+
+    return { tours: (data as Tour[]) || [], fetchError: null };
+  } catch {
+    return {
+      tours: [],
+      fetchError: "No se pudo conectar con la base de datos.",
+    };
+  }
+}

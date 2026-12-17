@@ -18,6 +18,7 @@ type TrasladosListingProps = {
   /** Si false, no muestra chips de zona (la sub-navbar de la page ya filtra). */
   showFilters?: boolean;
   emptyRegionLabel?: string;
+  emptyTitle?: string;
   allHref?: string;
 };
 
@@ -28,6 +29,7 @@ export default function TrasladosListing({
   description = "Cancún, Riviera Maya, Holbox, Mérida, Chetumal y más. Filtra por destino y cotiza en minutos.",
   showFilters = true,
   emptyRegionLabel,
+  emptyTitle,
   allHref = "/traslados",
 }: TrasladosListingProps) {
   const zonas = useMemo(() => uniqueZonas(traslados), [traslados]);
@@ -124,9 +126,11 @@ export default function TrasladosListing({
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-16 text-center">
           <p className="text-slate-600 font-medium mb-1">
-            {emptyRegionLabel
-              ? `No hay traslados en ${emptyRegionLabel}`
-              : "No hay traslados en esta zona"}
+            {emptyTitle
+              ? emptyTitle
+              : emptyRegionLabel
+                ? `No hay traslados en ${emptyRegionLabel}`
+                : "No hay traslados en esta zona"}
           </p>
           <p className="text-sm text-slate-500 mb-5">
             Prueba otra categoría o cotiza un trayecto a medida por WhatsApp.

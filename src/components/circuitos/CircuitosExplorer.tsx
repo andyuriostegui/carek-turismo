@@ -55,7 +55,10 @@ export default function CircuitosExplorer({
         selectedCircuitoId={modalOpen ? selected?.id : null}
       />
 
-      <section className="bg-gradient-to-b from-slate-50/80 to-white py-12 sm:py-16 lg:py-20">
+      <section
+        id="resultados"
+        className="bg-gradient-to-b from-slate-50/80 to-white py-12 sm:py-16 lg:py-20"
+      >
         <div className="mx-auto max-w-7xl px-6">
           <div className="mb-10 max-w-2xl sm:mb-12">
             <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-primary-900">

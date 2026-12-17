@@ -35,3 +35,34 @@ export function whatsappUrl(text?: string): string {
   if (!text) return base;
   return `${base}?text=${encodeURIComponent(text)}`;
 }
+
+export type QuoteRequest = {
+  name: string;
+  phone: string;
+  email: string;
+  interest: string;
+  message: string;
+};
+
+/** Mensaje que se abre en el WhatsApp de CAREK al enviar el formulario. */
+export function buildQuoteMessage(input: QuoteRequest): string {
+  const lines = [
+    "Hola CAREK, quiero una cotización.",
+    "",
+    `Nombre: ${input.name.trim()}`,
+    `Teléfono: ${input.phone.trim()}`,
+    `Email: ${input.email.trim()}`,
+    `Interés: ${input.interest.trim()}`,
+  ];
+
+  const note = input.message.trim();
+  if (note) {
+    lines.push("", note);
+  }
+
+  return lines.join("\n");
+}
+
+export function quoteWhatsappUrl(input: QuoteRequest): string {
+  return whatsappUrl(buildQuoteMessage(input));
+}

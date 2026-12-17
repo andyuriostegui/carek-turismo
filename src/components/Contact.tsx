@@ -15,6 +15,7 @@ import {
   CAREK_EMAIL_LIST,
   CAREK_PHONE_DISPLAY,
   CAREK_PHONE_TEL,
+  quoteWhatsappUrl,
   whatsappUrl,
 } from "@/lib/contact";
 
@@ -53,6 +54,7 @@ export default function Contact() {
     message: "",
   });
   const [status, setStatus] = useState<"idle" | "sent">("idle");
+  const [sentUrl, setSentUrl] = useState("");
 
   function handleChange(
     e: ChangeEvent<
@@ -65,8 +67,10 @@ export default function Contact() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    // UI de conversión: cuando haya backend/API, conectar aquí
+    const url = quoteWhatsappUrl(form);
+    setSentUrl(url);
     setStatus("sent");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   const waUrl = whatsappUrl(
@@ -163,16 +167,16 @@ export default function Contact() {
                     <CheckCircle2 size={36} />
                   </div>
                   <h3 className="text-2xl font-bold text-slate-900 mb-2">
-                    ¡Mensaje enviado!
+                    Abrimos WhatsApp
                   </h3>
                   <p className="text-slate-600 max-w-md mb-6">
-                    Gracias, {form.name || "viajero"}. En breve te escribimos
-                    con opciones para tu viaje. Si tienes prisa, contáctanos por
-                    WhatsApp.
+                    {form.name ? `${form.name}, tu` : "Tu"} solicitud ya va
+                    escrita para CAREK. Si la ventana no se abrió, pulsa el
+                    botón y envíala al {CAREK_PHONE_DISPLAY}.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-3">
                     <a
-                      href={waUrl}
+                      href={sentUrl || waUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white font-semibold px-6 py-3 transition-colors"
@@ -184,6 +188,7 @@ export default function Contact() {
                       type="button"
                       onClick={() => {
                         setStatus("idle");
+                        setSentUrl("");
                         setForm({
                           name: "",
                           email: "",
@@ -205,8 +210,8 @@ export default function Contact() {
                       Solicita tu cotización gratis
                     </h3>
                     <p className="text-sm text-slate-500 mt-1">
-                      Completa el formulario y te respondemos con opciones
-                      personalizadas.
+                      Al enviar se abre WhatsApp con tu mensaje, listo para
+                      mandarlo a CAREK.
                     </p>
                   </div>
 
@@ -293,7 +298,7 @@ export default function Contact() {
                       className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary-700 hover:bg-primary-600 text-white font-semibold px-6 py-4 transition-colors shadow-lg shadow-primary-700/25"
                     >
                       <Send size={18} />
-                      Quiero mi cotización gratis
+                      Enviar por WhatsApp
                     </button>
 
                     <p className="text-center text-xs text-slate-400">

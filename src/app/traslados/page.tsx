@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, MessageCircle, Shield, Clock, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import type { Traslado } from "@/lib/traslados";
 import { whatsappTrasladoUrl } from "@/lib/traslados";
+import SearchBanner from "@/components/SearchBanner";
+import { bestScore, mentionScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import TrasladosListing from "@/components/traslados/TrasladosListing";
 import WhatsAppFloat from "@/components/traslados/WhatsAppFloat";
@@ -133,11 +136,12 @@ function applyRegionFilter(query: any, region: RegionId) {
 export default async function TrasladosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ region?: string; zona?: string }>;
+  searchParams: Promise<{ region?: string; zona?: string; q?: string }>;
 }) {
   const params = await searchParams;
-  // Preferimos `region` (nuevo); `zona` se mantiene por compatibilidad.
-  const region = normalizeRegion(params.region || params.zona);
+  const query = params.q?.trim() || "";
+  // Una búsqueda mira todas las zonas. `region` sigue filtrando cuando no hay texto.
+  const region = query ? "todos" : normalizeRegion(params.region || params.zona);
 
   let traslados: Traslado[] = [];
   let fetchError: string | null = null;
@@ -145,16 +149,18 @@ export default async function TrasladosPage({
   try {
     const supabase = await createClient();
 
-    let query = supabase
+    let listQuery = supabase
       .from("traslados")
       .select("*")
       .eq("activo", true)
       .order("orden", { ascending: true });
 
     // Filtro por región en Supabase (ver applyRegionFilter arriba)
-    query = applyRegionFilter(query, region);
+    if (!query) {
+      listQuery = applyRegionFilter(listQuery, region);
+    }
 
-    const { data, error } = await query;
+    const { data, error } = await listQuery;
 
     if (error) {
       fetchError = error.message;
@@ -163,6 +169,31 @@ export default async function TrasladosPage({
     }
   } catch {
     fetchError = "No se pudo conectar con la base de datos.";
+  }
+
+  if (query && !fetchError) {
+    const hits = traslados.map((item) => {
+      const titleScore = bestScore([item.titulo, item.slug, item.zona], query);
+      return {
+        item,
+        titleScore,
+        score: Math.max(titleScore, mentionScore(item.descripcion, query)),
+      };
+    });
+    const strong = hits.filter((hit) => hit.titleScore >= 80);
+    const named = hits.filter((hit) => hit.titleScore >= 60);
+
+    if (strong.length === 1) {
+      redirect(`/traslados/${strong[0].item.slug}`);
+    }
+    if (strong.length === 0 && named.length === 1) {
+      redirect(`/traslados/${named[0].item.slug}`);
+    }
+
+    traslados = hits
+      .filter((hit) => hit.score >= 45)
+      .sort((a, b) => b.titleScore - a.titleScore || b.score - a.score)
+      .map((hit) => hit.item);
   }
 
   const wa = whatsappTrasladoUrl();
@@ -308,16 +339,32 @@ export default async function TrasladosPage({
               </a>
             </div>
           ) : (
-            <TrasladosListing
-              traslados={traslados}
-              title={REGION_TITLES[region]}
-              description={REGION_DESCRIPTIONS[region]}
-              showFilters={false}
-              emptyRegionLabel={
-                region !== "todos" ? activeTab.label : undefined
-              }
-              allHref="/traslados#rutas"
-            />
+            <>
+              {query ? (
+                <SearchBanner
+                  query={query}
+                  count={traslados.length}
+                  clearHref="/traslados#rutas"
+                />
+              ) : null}
+              <TrasladosListing
+                traslados={traslados}
+                title={query ? `Resultados para “${query}”` : REGION_TITLES[region]}
+                description={
+                  query
+                    ? "Elige la ruta que coincide con tu búsqueda o cotízala por WhatsApp."
+                    : REGION_DESCRIPTIONS[region]
+                }
+                showFilters={false}
+                emptyTitle={
+                  query ? `No hay traslados para “${query}”` : undefined
+                }
+                emptyRegionLabel={
+                  region !== "todos" ? activeTab.label : undefined
+                }
+                allHref="/traslados#rutas"
+              />
+            </>
           )}
         </div>
       </section>
